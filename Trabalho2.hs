@@ -100,31 +100,143 @@ smallStepE (Mult e1 e2,s)              = let (el,sl) = smallStepE (e1,s)
                                          in (Mult el e2,sl)
  
 smallStepE ( Sub (Num n1) (Num n2),s) = (Num (n1 - n2),s)
+
 smallStepE (Sub (Num n) e, s)          = let (el,sl) = smallStepE (e,s)
                                           in (Sub (Num n)el, sl)
-smallStepE (Sub e1 e2,s)              = let (el,sl) = smallStepE (e,s)
+
+smallStepE (Sub e1 e2,s)              = let (el,sl) = smallStepE (e1,s)
                                          in (Sub el e2, sl)
 
---smallStepB :: (B,Memoria) -> (B, Memoria)
--- smallStepB (Not b,s) 
---smallStepB (And b1 b2,s )  =
---smallStepB (Or b1 b2,s )  =
---smallStepB (Leq e1 e2, s) =
---smallStepB (Igual e1 e2, s) = -- recebe duas expressões aritméticas e devolve um valor booleano dizendo se são iguais
+-------------------------------------
+---
+--- Boolenaos
+---
+---------------------------------
+smallStepB :: (B,Memoria) -> (B,Memoria)
 
--- smallStepC :: (C,Memoria) -> (C,Memoria)
--- smallStepC (If b c1 c2,s)  
---smallStepC (Seq c1 c2,s)  
---smallStepC (Atrib (Var x) e,s) 
---smallStepC (While b c, s) 
- -- SevenTimes C   ---- Executa o comando C 7 vezes
- -- DoWhile C B      ---- Do C While B: executa C enquanto B avalie para verdadeiro
- -- DuplaATrib E E E E -- recebe 2 variáveis e 2 expressões (DuplaATrib (Var v1) (Var v2) e1 e2) e faz v1:=e1 e v2:=e2
- -- AtribCond B E E E --- AtribCond b (Var v1) e1 e2: se b for verdade, então faz v1:e1, se B for falso faz v1:=e2
- --  Swap E E -- swap(x,y): troca o conteúdo das variáveis x e y 
- -- Unless B C C   ---- Unless B C1 C2: se B avalia para falso, então executa C1, caso contrário, executa C2
- -- Assert B C     --- caso B avalie para True então executa C. Caso contrário, não faz nada
+-- Not
+smallStepB (Not TRUE,s) = (FALSE,s)
+smallStepB (Not FALSE,s) = (TRUE,s)
 
+smallStepB (Not b,s) =
+    let (bl,sl) = smallStepB (b,s)
+    in (Not bl,sl)
+
+-- And
+smallStepB (And FALSE b,s) = (FALSE,s)
+smallStepB (And TRUE b,s) = (b,s)
+
+smallStepB (And b1 b2,s) =
+    let (bl,sl) = smallStepB (b1,s)
+    in (And bl b2,sl)
+
+-- Or
+smallStepB (Or TRUE b,s) = (TRUE,s)
+smallStepB (Or FALSE b,s) = (b,s)
+
+smallStepB (Or b1 b2,s) =
+    let (bl,sl) = smallStepB (b1,s)
+    in (Or bl b2,sl)
+
+-- Leq
+smallStepB (Leq (Num n1) (Num n2),s)
+    | n1 <= n2 = (TRUE,s)
+    | otherwise = (FALSE,s)
+
+smallStepB (Leq (Num n) e,s) =
+    let (el,sl) = smallStepE (e,s)
+    in (Leq (Num n) el,sl)
+
+smallStepB (Leq e1 e2,s) =
+    let (el,sl) = smallStepE (e1,s)
+    in (Leq el e2,sl)
+
+-- Igual
+smallStepB (Igual (Num n1) (Num n2),s)
+    | n1 == n2 = (TRUE,s)
+    | otherwise = (FALSE,s)
+
+smallStepB (Igual (Num n) e,s) =
+    let (el,sl) = smallStepE (e,s)
+    in (Igual (Num n) el,sl)
+
+smallStepB (Igual e1 e2,s) =
+    let (el,sl) = smallStepE (e1,s)
+    in (Igual el e2,sl)
+
+
+-------------------------------------
+---
+--- Loops
+---
+---------------------------------
+
+smallStepC :: (C,Memoria) -> (C,Memoria)
+
+---IF
+smallStepC (If TRUE c1 c2,s) = (c1,s)
+
+smallStepC (If FALSE c1 c2,s) = (c2,s)
+
+smallStepC (If b c1 c2,s) =
+    let (bl,sl) = smallStepB (b,s)
+    in (If bl c1 c2,sl)
+
+--Seq
+smallStepC (Seq Skip c2,s) = (c2,s)
+
+smallStepC (Seq c1 c2,s) =
+    let (cl,sl) = smallStepC (c1,s)
+    in (Seq cl c2,sl)
+
+--Atrib
+smallStepC (Atrib (Var x) (Num n),s) =
+    (Skip,mudaVar s x n)
+
+smallStepC (Atrib (Var x) e,s) =
+    let (el,sl) = smallStepE (e,s)
+    in (Atrib (Var x) el,sl)
+
+--While
+smallStepC (While b c,s) =
+    (If b (Seq c (While b c)) Skip,s)
+
+--SevenT
+smallStepC (SevenTimes c,s) =
+    (Seq c (Seq c (Seq c (Seq c (Seq c (Seq c c))))),s)
+
+--Dowhile
+smallStepC (DoWhile c b,s) =
+    (Seq c (While b c),s)
+
+--DuplaAtrib
+smallStepC (DuplaATrib (Var v1) (Var v2) (Num n1) (Num n2),s) =
+    (Skip,mudaVar (mudaVar s v1 n1) v2 n2)
+
+smallStepC (DuplaATrib (Var v1) (Var v2) (Num n) e2,s) =
+    let (el,sl) = smallStepE (e2,s)
+    in (DuplaATrib (Var v1) (Var v2) (Num n) el,sl)
+
+smallStepC (DuplaATrib (Var v1) (Var v2) e1 e2,s) =
+    let (el,sl) = smallStepE (e1,s)
+    in (DuplaATrib (Var v1) (Var v2) el e2,sl)
+
+
+--AtribCont
+smallStepC (AtribCond b (Var v) e1 e2,s) =
+    (If b (Atrib (Var v) e1) (Atrib (Var v) e2),s)
+
+--Swap
+smallStepC (Swap (Var x) (Var y),s) =
+    (DuplaATrib (Var x) (Var y) (Var y) (Var x),s)
+
+--Unless
+smallStepC (Unless b c1 c2,s) =
+    (If b c2 c1,s)
+
+--Assert    
+smallStepC (Assert b c,s) =
+    (If b c Skip,s)
 ----------------------
 --  INTERPRETADORES
 ----------------------
@@ -147,10 +259,9 @@ isFinalB TRUE    = True
 isFinalB FALSE   = True
 isFinalB _       = False
 
--- Descomentar quanto a função smallStepB estiver implementada:
 
---interpretadorB :: (B,Memoria) -> (B, Memoria)
---interpretadorB (b,s) = if (isFinalB b) then (b,s) else interpretadorB (smallStepB (b,s))
+interpretadorB :: (B,Memoria) -> (B, Memoria)
+interpretadorB (b,s) = if (isFinalB b) then (b,s) else interpretadorB (smallStepB (b,s))
 
 
 -- Interpretador da Linguagem Imperativa
@@ -159,10 +270,9 @@ isFinalC :: C -> Bool
 isFinalC Skip    = True
 isFinalC _       = False
 
--- Descomentar quando a função smallStepC estiver implementada:
 
---interpretadorC :: (C,Memoria) -> (C, Memoria)
---interpretadorC (c,s) = if (isFinalC c) then (c,s) else interpretadorC (smallStepC (c,s))
+interpretadorC :: (C,Memoria) -> (C, Memoria)
+interpretadorC (c,s) = if (isFinalC c) then (c,s) else interpretadorC (smallStepC (c,s))
 
 
 --------------------------------------
@@ -229,3 +339,65 @@ fatorial = (Seq (Atrib (Var "y") (Num 1))
                 (While (Not (Igual (Var "x") (Num 1)))
                        (Seq (Atrib (Var "y") (Mult (Var "y") (Var "x")))
                             (Atrib (Var "x") (Sub (Var "x") (Num 1))))))
+--Novos COmandos
+
+-- Unless e Swap
+trocaSeDiferentes :: C
+trocaSeDiferentes =
+    Unless
+        (Igual (Var "x") (Var "y"))
+        (Swap (Var "x") (Var "y"))
+        Skip
+
+-- interpretadorC (trocaSeDiferentes,[("x",10),("y",20)])
+
+-- SevenTimes
+multSete :: C
+multSete =
+    Seq
+        (Atrib (Var "y") (Num 0))
+        (SevenTimes
+            (Atrib (Var "y")
+                (Soma (Var "y") (Var "x"))))
+
+-- Teste:
+-- interpretadorC (multSete,[("x",3),("y",0)])
+
+-- Assert e DoWhile
+dobraMenor :: C
+dobraMenor =
+    Assert
+        (Not (Leq (Var "y") (Num 0)))
+        (Assert
+            (Not (Leq (Var "x") (Var "y")))
+            (DoWhile
+                (Atrib (Var "y")
+                    (Mult (Var "y") (Num 2)))
+                (Not (Leq (Var "x") (Var "y")))))
+
+-- Teste:
+-- interpretadorC (dobraMenor,[("x",20),("y",3)])
+
+-- DuplaATrib e AtribCond
+maiorMenor :: C
+maiorMenor =
+    Seq
+        (DuplaATrib
+            (Var "maior") (Var "menor")
+            (Var "x") (Var "y"))
+        (Seq
+            (AtribCond
+                (Leq (Var "x") (Var "y"))
+                (Var "maior")
+                (Var "y")
+                (Var "x"))
+            (AtribCond
+                (Leq (Var "x") (Var "y"))
+                (Var "menor")
+                (Var "x")
+                (Var "y")))
+
+-- Teste:
+-- interpretadorC (maiorMenor,
+--     [("x",15),("y",8),("maior",0),("menor",0)])
+
